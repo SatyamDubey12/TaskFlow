@@ -1,0 +1,58 @@
+
+#root {
+  min-height: 100vh;
+  width: 100%;
+  background: #211722;
+  color: #FFFFFF;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, Arial, sans-serif;
+  background: #211722;
+  color: #FFFFFF;
+}
+
+button {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+button:hover {
+  filter: brightness(1.12);
+}
+
+input, select, textarea {
+  font: inherit;
+  background-color: #3B2938;
+  color: #FFFFFF;
+  border-color: #68465D;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid #E11D72;
+  outline-offset: 1px;
+}
+
+.task-card {
+  background: #482D40;
+  border: 1px solid #68465D;
+  color: #FFFFFF;
+  border-radius: 14px;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px #E11D7220;
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 12px !important;
+  }
+}

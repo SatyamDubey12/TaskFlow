@@ -1,0 +1,242 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String   @id @default(cuid())
+  name                String
+  email               String   @unique
+  passwordHash        String
+  failedLoginAttempts Int      @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  ownedWorkspaces Workspace[]       @relation("WorkspaceOwner")
+  memberships     WorkspaceMember[]
+  createdBoards   Board[]            @relation("BoardCreator")
+  assignedCards   CardAssignee[]
+  comments        Comment[]
+  notifications   Notification[]
+  activities      ActivityLog[]
+  passwordResets  PasswordReset[]
+  syncOperations  SyncOperation[]
+}
+
+model Workspace {
+  id              String   @id @default(cuid())
+  name            String
+  ownerId         String
+  inviteCode      String?  @unique
+  inviteExpiresAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  owner          User              @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members        WorkspaceMember[]
+  boards         Board[]
+  labels         Label[]
+  activities     ActivityLog[]
+  syncOperations SyncOperation[]
+
+  @@index([ownerId])
+}
+
+model WorkspaceMember {
+  workspaceId String
+  userId      String
+  role        String   @default("MEMBER")
+  joinedAt    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+}
+
+model Board {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  archived    Boolean  @default(false)
+  workspaceId String
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator   User       @relation("BoardCreator", fields: [createdById], references: [id])
+  lists     BoardList[]
+
+  @@index([workspaceId])
+  @@index([archived])
+}
+
+model BoardList {
+  id        String   @id @default(cuid())
+  title     String
+  archived  Boolean  @default(false)
+  position  Float    @default(0)
+  boardId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards Card[]
+
+  @@index([boardId])
+  @@index([archived])
+}
+
+model Card {
+  id           String   @id @default(cuid())
+  title        String
+  description  String?
+  priority     String   @default("MEDIUM")
+  status       String   @default("TODO")
+  assigneeName String   @default("Unassigned")
+  position     Float    @default(0)
+  version      Int      @default(1)
+  dueDate      DateTime?
+  listId       String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  list          BoardList       @relation(fields: [listId], references: [id], onDelete: Cascade)
+  assignees     CardAssignee[]
+  comments      Comment[]
+  labels        CardLabel[]
+  notifications Notification[]
+  activities    ActivityLog[]
+
+  @@index([listId])
+  @@index([dueDate])
+  @@index([status])
+  @@index([assigneeName])
+}
+
+model CardAssignee {
+  cardId     String
+  userId     String
+  assignedAt DateTime @default(now())
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, userId])
+  @@index([userId])
+}
+
+model Label {
+  id          String   @id @default(cuid())
+  name        String
+  color       String   @default("#6366f1")
+  workspaceId String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cards     CardLabel[]
+
+  @@unique([name, workspaceId])
+  @@index([workspaceId])
+}
+
+model CardLabel {
+  cardId  String
+  labelId String
+
+  card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, labelId])
+  @@index([labelId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  cardId    String
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  card   Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([cardId])
+  @@index([authorId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  isRead    Boolean  @default(false)
+  userId    String
+  cardId    String?
+  createdAt DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card Card? @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  action      String
+  details     String?
+  workspaceId String
+  userId      String
+  cardId      String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card      Card?     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([cardId])
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  otpHash   String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model SyncOperation {
+  id          String   @id @default(cuid())
+  operationId String   @unique
+  type        String
+  payload     String
+  result      String?
+  status      String   @default("APPLIED")
+  userId      String
+  workspaceId String
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([workspaceId, createdAt])
+}

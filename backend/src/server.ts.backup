@@ -1,0 +1,170 @@
+
+import express from 'express'
+import cors from 'cors'
+import dotenv from 'dotenv'
+import { createServer } from 'http'
+import { Server } from 'socket.io'
+import { prisma } from './lib/prisma.js'
+
+dotenv.config()
+
+const app = express()
+const httpServer = createServer(app)
+
+const PORT = process.env.PORT || 5000
+
+app.use(cors({
+  origin: 'http://localhost:5173',
+  credentials: true,
+}))
+
+app.use(express.json())
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: 'http://localhost:5173',
+    methods: ['GET', 'POST'],
+  },
+})
+
+type Task = {
+  id: string
+  title: string
+  description: string
+  priority: 'High' | 'Medium' | 'Low'
+  status: 'Todo' | 'In Progress' | 'Done'
+  assignee: string
+}
+
+// Temporary in-memory tasks
+const tasks: Task[] = [
+  {
+    id: '1',
+    title: 'Design TaskFlow dashboard',
+    description: 'Create the dashboard UI',
+    priority: 'High',
+    status: 'In Progress',
+    assignee: 'Satyam',
+  },
+  {
+    id: '2',
+    title: 'Create backend API',
+    description: 'Build REST API using Express',
+    priority: 'Medium',
+    status: 'Todo',
+    assignee: 'Satyam',
+  },
+  {
+    id: '3',
+    title: 'Test application',
+    description: 'Check frontend and backend',
+    priority: 'Low',
+    status: 'Done',
+    assignee: 'Satyam',
+  },
+]
+
+app.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'TaskFlow API is running!',
+  })
+})
+app.get('/api/db-test', async (_req, res) => {
+  try {
+    await prisma.$connect()
+
+    res.json({
+      success: true,
+      message: 'SQLite database connected successfully',
+    })
+  } catch (error) {
+    console.error('Database connection failed:', error)
+
+    res.status(500).json({
+      success: false,
+      message: 'Database connection failed',
+    })
+  }
+})
+app.get('/api/health', (_req, res) => {
+  res.json({
+    success: true,
+    status: 'healthy',
+    service: 'TaskFlow Backend',
+  })
+})
+
+// GET all tasks
+app.get('/api/tasks', (_req, res) => {
+  res.json({
+    success: true,
+    count: tasks.length,
+    tasks,
+  })
+})
+
+// POST create a new task
+app.post('/api/tasks', (req, res) => {
+  const { title, description, priority, status, assignee } = req.body
+
+  if (!title || typeof title !== 'string' || !title.trim()) {
+    res.status(400).json({
+      success: false,
+      message: 'Task title is required',
+    })
+    return
+  }
+
+  const validPriorities = ['High', 'Medium', 'Low']
+  const validStatuses = ['Todo', 'In Progress', 'Done']
+
+  if (!validPriorities.includes(priority)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid task priority',
+    })
+    return
+  }
+
+  if (!validStatuses.includes(status)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid task status',
+    })
+    return
+  }
+
+  const newTask: Task = {
+    id: Date.now().toString(),
+    title: title.trim(),
+    description: typeof description === 'string' ? description : '',
+    priority,
+    status,
+    assignee: typeof assignee === 'string' && assignee.trim()
+      ? assignee.trim()
+      : 'Satyam',
+  }
+
+  tasks.push(newTask)
+
+  io.emit('task:created', newTask)
+
+  res.status(201).json({
+    success: true,
+    message: 'Task created successfully',
+    task: newTask,
+  })
+})
+
+io.on('connection', (socket) => {
+  console.log(`User connected: ${socket.id}`)
+
+  socket.on('disconnect', () => {
+    console.log(`User disconnected: ${socket.id}`)
+  })
+})
+
+httpServer.listen(PORT, () => {
+  console.log(`TaskFlow backend running on http://localhost:${PORT}`)
+})
